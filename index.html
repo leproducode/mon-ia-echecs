@@ -5,8 +5,8 @@
 :root{color-scheme:dark;--bg:#46101f;--deep:#2e0813;--ink:#fff1e8;--soft:#e9b9b0;--lt:#f6cdbb;--dk:#bf4a5e;--hot:#ffd84d}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:20px 16px 40px;display:grid;gap:22px}h1{font-size:32px;line-height:1.05;margin:0}h2{font-size:20px;margin:0 0 6px}p{margin:0 0 8px}.s{color:var(--soft)}
-button,select,input[type=password],textarea{font:600 16px system-ui,sans-serif;min-height:46px;border-radius:10px;border:0;padding:8px 14px;background:#6d2136;color:var(--ink)}
-input[type=password],textarea{width:100%;background:var(--deep);margin-bottom:8px}textarea{height:80px}.go{background:var(--hot);color:#2e0813;width:100%;font-size:19px}button:disabled{opacity:.45}
+button,select,input[type=password],input[type=text],textarea{font:600 16px system-ui,sans-serif;min-height:46px;border-radius:10px;border:0;padding:8px 14px;background:#6d2136;color:var(--ink)}
+input[type=password],input[type=text],textarea{width:100%;background:var(--deep);margin-bottom:8px}textarea{height:80px}.go{background:var(--hot);color:#2e0813;width:100%;font-size:19px}button:disabled{opacity:.45}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}[hidden]{display:none!important}label{display:flex;gap:8px;align-items:center;min-height:44px}input[type=checkbox]{width:22px;height:22px}a{color:var(--hot)}
 #bd{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border-radius:12px;overflow:hidden}#bd div{aspect-ratio:1;position:relative}#bd .l{background:var(--lt)}#bd .d{background:var(--dk)}#bd .m{background:#f2b33c}#bd svg{position:absolute;inset:4%;width:92%;height:92%}
@@ -15,7 +15,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 <h1>Mon IA sur Lichess</h1>
 <section id="s1"><h2>1. Ton IA</h2><p class="s" id="ia">Ouvre le fichier enregistré depuis la page de ton IA, ou colle son code.</p><div class="row" style="margin-bottom:8px"><button id="fo">Ouvrir le fichier</button><input type="file" id="fi" hidden aria-label="Fichier de ton IA"></div><textarea id="code" aria-label="Code de ton IA" placeholder="Code de ton IA"></textarea><button id="ch">Charger cette IA</button></section>
 <section id="s2"><h2>2. Ta clé Lichess</h2><p class="s" id="cp">La clé reste dans cet onglet et n'est envoyée qu'à lichess.org.</p><input id="key" type="password" autocomplete="off" aria-label="Clé Lichess" placeholder="lip_..."><div class="row"><button id="co">Se connecter</button><button id="up" hidden>Transformer ce compte en bot</button></div></section>
-<section id="s3"><h2>3. Les parties</h2><div class="row"><select id="tc" aria-label="Durée"><option value="180,2" selected>3 min + 2 s</option><option value="300,3">5 min + 3 s</option><option value="600,5">10 min + 5 s</option></select><select id="op" aria-label="Adversaires"><option value="low" selected>Bots les moins forts</option><option value="near">Bots de mon niveau</option><option value="all">Tous les bots</option></select></div>
+<section id="s3"><h2>3. Les parties</h2><div class="row"><select id="tc" aria-label="Durée"><option value="180,2" selected>3 min + 2 s</option><option value="300,3">5 min + 3 s</option><option value="600,5">10 min + 5 s</option></select><select id="op" aria-label="Adversaires"><option value="low" selected>Bots les moins forts</option><option value="near">Bots de mon niveau</option><option value="all">Tous les bots</option><option value="one">Un adversaire précis</option></select></div>
+<div id="duel" hidden><input id="fr" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="30" aria-label="Pseudo Lichess de l'adversaire" placeholder="Pseudo Lichess de l'autre bot"><label><input type="checkbox" id="at"> C'est l'autre qui me défie, j'attends</label></div>
 <label><input type="checkbox" id="ra"> Parties classées (comptent pour l'Elo)</label><label><input type="checkbox" id="ac" checked> Accepter aussi les défis reçus</label><button id="go" class="go" disabled>Lancer les parties</button></section>
 <section><p id="msg" role="status">Commence par les étapes 1 et 2.</p><div id="bd" aria-label="Échiquier"></div><p id="lk" style="margin-top:8px"></p></section>
 <section><h2>Résultats</h2><p id="log" class="s">Aucune partie pour l'instant.</p></section>
@@ -343,12 +344,17 @@ $('up').onclick=async()=>{if(Date.now()>arm){arm=Date.now()+8000;$('up').textCon
 // évènements : débuts de partie et défis reçus
 async function events(){if(evOn)return;evOn=true;while(run||game){try{await stream('/api/stream/event',ev=>{
   if(ev.type==='gameStart'){pending=null;const id=ev.game.gameId||ev.game.id;if(!game)play(id)}
-  if(ev.type==='challengeDeclined'&&pending&&ev.challenge.id===pending.id){refused.set(pending.name,Date.now());pending=null}
-  if(ev.type==='challenge'&&ev.challenge.challenger?.id!==me.id){const c=ev.challenge,ok=run&&!game&&!pending&&$('ac').checked&&c.variant.key==='standard'&&c.timeControl?.type==='clock'&&c.timeControl.limit>=60&&c.timeControl.limit<=1800&&(!c.rated||$('ra').checked);api(`/api/challenge/${c.id}/${ok?'accept':'decline'}`,{method:'POST',body:ok?undefined:{reason:game?'later':'generic'}}).catch(()=>{})}
+  if(ev.type==='challengeDeclined'&&pending&&ev.challenge.id===pending.id){if(one())say(`${pending.name} a refusé le défi, nouvel essai bientôt.`);refused.set(pending.name,Date.now());pending=null}
+  if(ev.type==='challenge'&&ev.challenge.challenger?.id!==me.id){const c=ev.challenge,ok=run&&!game&&(one()?c.challenger?.id===ami().toLowerCase():!pending&&$('ac').checked)&&c.variant.key==='standard'&&c.timeControl?.type==='clock'&&c.timeControl.limit>=60&&c.timeControl.limit<=1800&&(!c.rated||$('ra').checked);api(`/api/challenge/${c.id}/${ok?'accept':'decline'}`,{method:'POST',body:ok?undefined:{reason:game?'later':'generic'}}).catch(()=>{})}
  },evStop.signal)}catch(e){if(e.code===401){say('Clé refusée par Lichess.');stop()}}if(run||game)await sleep(4000)}evOn=false}
 let evStop=new AbortController();
+const one=()=>$('op').value==='one',ami=()=>$('fr').value.trim().replace(/^@/,'');
+$('op').onchange=()=>$('duel').hidden=!one();try{$('fr').value=localStorage.getItem('lichess-ami')||''}catch{}$('fr').onchange=()=>{try{localStorage.setItem('lichess-ami',ami())}catch{}};
 const speed=()=>{const[l,i]=$('tc').value.split(',').map(Number),t=l+40*i;return t<180?'bullet':t<480?'blitz':'rapid'};
-async function search(){while(run){if(game||pending){if(pending&&Date.now()-pending.at>25000){const p=pending;pending=null;refused.set(p.name,Date.now());api(`/api/challenge/${p.id}/cancel`,{method:'POST'}).catch(()=>{})}await sleep(1000);continue}
+let tour=0;async function search(){const moi=++tour;while(run&&moi===tour){if(game||pending){if(pending&&Date.now()-pending.at>25000){const p=pending;pending=null;refused.set(p.name,Date.now());api(`/api/challenge/${p.id}/cancel`,{method:'POST'}).catch(()=>{})}await sleep(1000);continue}
+  if(one()){const l=ami();if($('at').checked){say(`J’attends le défi de ${l}…`);await sleep(1500);continue}
+   try{const[t,i]=$('tc').value.split(',');say(`Défi envoyé à ${l}…`);const x=await(await api('/api/challenge/'+encodeURIComponent(l),{method:'POST',body:{rated:$('ra').checked,'clock.limit':t,'clock.increment':i,color:'random',variant:'standard'}})).json();if(!game)pending={id:(x.challenge||x).id,name:l,at:Date.now()}}catch(e){if(run)say(e.code===404?`Le compte « ${l} » n’existe pas sur Lichess.`:`Défi impossible (${e.message}). Vérifie que son bot est lancé.`)}
+   await sleep(15000);continue}
   try{say('Recherche d’un adversaire…');let L=[];await stream('/api/bot/online?nb=100',b=>L.push(b));if(!run||game||pending)continue;const sp=speed(),el=b=>b.perfs?.[sp]?.rating||1500,mine=el(me);
    L=L.filter(b=>b.id!==me.id&&!b.disabled&&!b.tosViolation&&!(Date.now()-(refused.get(b.username)||0)<36e5)&&(b.perfs?.[sp]?.games||0)>5).sort((a,b)=>el(a)-el(b));
    if($('op').value==='low')L=L.slice(0,Math.max(5,L.length*.3|0));if($('op').value==='near')L=L.sort((a,b)=>Math.abs(el(a)-mine)-Math.abs(el(b)-mine)).slice(0,15);
@@ -365,11 +371,11 @@ async function play(id){const g=game={id,side:1,opp:'?',n:-1,done:false,mv:[]};$
   const left=g.side>0?s.wtime:s.btime,inc=g.side>0?s.winc:s.binc,ms=Math.round(Math.max(40,Math.min(left/30+inc*.6,left*.2,10000)-(left>5000?200:50))),n=g.n,best=await think(g.mv.slice(),L.length<2?Math.min(ms,1000):ms);if(g.done||g.n!==n)return;
   for(let k=0;k<4&&!g.done;k++)try{await api(`/api/bot/game/${id}/move/${uci(best.move)}`,{method:'POST'});break}catch(e){if(e.code===400)break;await sleep(700)}};
  while(!g.done){try{await stream('/api/bot/game/stream/'+id,x=>{if(x.type==='gameFull'){g.side=x.white?.id===me.id?1:-1;const o=g.side>0?x.black:x.white;g.opp=o?.name?`${o.name} (${o.rating||'?'})`:'IA de Lichess';g.n=-1;st(x.state)}else if(x.type==='gameState')st(x)})}catch(e){if(e.code===404)break}if(!g.done)await sleep(2000)}
- if(game===g)game=null;pending=null;if(run)await sleep(3000)}
+ if(game===g)game=null;pending=null;if(run&&one()&&g.done){stop();say(results[0]);return}if(run)await sleep(3000)}
 setInterval(()=>{if(game&&!game.done&&game.n>=0&&game.n<2&&Date.now()-game.last>45000){game.last=Date.now();api(`/api/bot/game/${game.id}/abort`,{method:'POST'}).catch(()=>{})}},5000);
 // ---------- commandes
 let lock=null;const wake=async()=>{try{if((run||game)&&!document.hidden)lock=await navigator.wakeLock.request('screen')}catch{}};document.addEventListener('visibilitychange',wake);
 function stop(){run=false;$('go').textContent='Lancer les parties';if(pending){api(`/api/challenge/${pending.id}/cancel`,{method:'POST'}).catch(()=>{});pending=null}say(game?'Je finis la partie en cours, puis je m’arrête.':'Arrêté.');if(!game){evStop.abort();lock?.release?.()}}
-$('go').onclick=()=>{if(run)return stop();run=true;if(evStop.signal.aborted)evStop=new AbortController();$('go').textContent='Arrêter après cette partie';wake();events();search()};
+$('go').onclick=()=>{if(run)return stop();if(one()){const l=ami();if(!/^[\w-]{2,30}$/.test(l))return say('Écris d’abord le pseudo Lichess de l’adversaire.');if(l.toLowerCase()===me.id)return say('C’est ton propre bot : mets le pseudo de l’autre.')}run=true;if(evStop.signal.aborted)evStop=new AbortController();$('go').textContent='Arrêter après cette partie';wake();events();search()};
 R.setFen(R.START);draw(1);try{const t=localStorage.getItem('lichess-ia');if(t)loadNet(t)}catch{}try{const k=sessionStorage.getItem('cle');if(k){key=k;connect()}}catch{}
 }</script></body></html>
